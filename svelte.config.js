@@ -7,7 +7,7 @@ const config = {
 	kit: {
 		adapter: adapter({
 			images: {
-				sizes: [320, 640, 828, 1080, 1200],
+				sizes: [320, 640, 828, 1080, 1200, 1600],
 				domains: ['f9slzwdn1duszthm.public.blob.vercel-storage.com'],
 				remotePatterns: [
 					{

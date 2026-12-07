@@ -46,11 +46,11 @@
 						<!-- Split View comparison -->
 						<div class="relative h-full w-full">
 							<img
-								src={optimizeImageUrl(terraceImage, 1200, 88)}
-								srcset={`${optimizeImageUrl(terraceImage, 828, 86)} 828w, ${optimizeImageUrl(terraceImage, 1080, 88)} 1080w, ${optimizeImageUrl(terraceImage, 1200, 88)} 1200w`}
+								src={optimizeImageUrl(terraceImage, 1600, 90)}
+								srcset={`${optimizeImageUrl(terraceImage, 828, 86)} 828w, ${optimizeImageUrl(terraceImage, 1200, 88)} 1200w, ${optimizeImageUrl(terraceImage, 1600, 90)} 1600w`}
 								sizes="(max-width: 1024px) 100vw, 60vw"
 								alt="Dva lica savršenstva - Sezzam WPC Decking"
-								class="h-full w-full object-cover brightness-[0.92] transition-transform duration-700 hover:scale-105"
+								class="h-full w-full object-cover transition-transform duration-700 hover:scale-105"
 								loading="lazy"
 								decoding="async"
 								onerror={(e) => handleOptimizedImageError(e, terraceImage)}

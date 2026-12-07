@@ -1,6 +1,6 @@
 import { dev } from '$app/environment';
 
-export type OptimizedImageWidth = 320 | 640 | 828 | 1080 | 1200;
+export type OptimizedImageWidth = 320 | 640 | 828 | 1080 | 1200 | 1600;
 
 const VERCEL_BLOB_HOST_PATTERN = /^https:\/\/[^/]+\.public\.blob\.vercel-storage\.com\//i;
 
