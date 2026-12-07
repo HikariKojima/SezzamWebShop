@@ -117,7 +117,7 @@
 					<!-- Left Side: Lice A (3D Wood) -->
 					<div class="relative w-1/2 h-full overflow-hidden border-r border-white/60">
 						<img
-							src={optimizeImageUrl(splitLeftImage, 640, 75)}
+							src={optimizeImageUrl(splitLeftImage, 640, 82)}
 							alt={`${product.name} - Lice A`}
 							class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
 							width="320"
@@ -140,7 +140,7 @@
 					<!-- Right Side: Lice B (Grooved Lines) -->
 					<div class="relative w-1/2 h-full overflow-hidden">
 						<img
-							src={optimizeImageUrl(splitRightImage, 640, 75)}
+							src={optimizeImageUrl(splitRightImage, 640, 82)}
 							alt={`${product.name} - Lice B`}
 							class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
 							width="320"
@@ -173,7 +173,9 @@
 				</div>
 			{:else if primaryImage}
 				<img
-					src={optimizeImageUrl(primaryImage, 640, 75)}
+					src={optimizeImageUrl(primaryImage, 828, 82)}
+					srcset={`${optimizeImageUrl(primaryImage, 640, 82)} 640w, ${optimizeImageUrl(primaryImage, 828, 82)} 828w`}
+					sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 320px"
 					alt={product.name}
 					class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
 					width="640"

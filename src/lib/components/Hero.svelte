@@ -52,8 +52,8 @@
 		>
 			{#if heroImage}
 				<img
-					src={optimizeImageUrl(heroImage, 1080, 78)}
-					srcset={`${optimizeImageUrl(heroImage, 640, 78)} 640w, ${optimizeImageUrl(heroImage, 828, 78)} 828w, ${optimizeImageUrl(heroImage, 1080, 78)} 1080w`}
+					src={optimizeImageUrl(heroImage, 1200, 86)}
+					srcset={`${optimizeImageUrl(heroImage, 640, 84)} 640w, ${optimizeImageUrl(heroImage, 828, 85)} 828w, ${optimizeImageUrl(heroImage, 1200, 86)} 1200w`}
 					sizes="(max-width: 1024px) 100vw, 52vw"
 					alt="Sezzam WPC Decking"
 					class="h-full w-full object-cover transition-transform duration-700 hover:scale-105"

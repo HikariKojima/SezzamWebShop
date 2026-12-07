@@ -46,7 +46,9 @@
 						<!-- Split View comparison -->
 						<div class="relative h-full w-full">
 							<img
-								src={optimizeImageUrl(terraceImage, 828, 76)}
+								src={optimizeImageUrl(terraceImage, 1200, 88)}
+								srcset={`${optimizeImageUrl(terraceImage, 828, 86)} 828w, ${optimizeImageUrl(terraceImage, 1080, 88)} 1080w, ${optimizeImageUrl(terraceImage, 1200, 88)} 1200w`}
+								sizes="(max-width: 1024px) 100vw, 60vw"
 								alt="Dva lica savršenstva - Sezzam WPC Decking"
 								class="h-full w-full object-cover brightness-[0.92] transition-transform duration-700 hover:scale-105"
 								loading="lazy"
@@ -63,7 +65,7 @@
 										class="size-10 shrink-0 overflow-hidden rounded-lg border border-white/30 shadow-inner"
 									>
 										<img
-											src={optimizeImageUrl('/images/showcase/texture-3d-wood.jpg', 320, 72)}
+											src={optimizeImageUrl('/images/showcase/texture-3d-wood.jpg', 320, 85)}
 											alt="3D Tekstura Drveta"
 											class="h-full w-full object-cover"
 											loading="lazy"
@@ -88,7 +90,7 @@
 										class="size-10 shrink-0 overflow-hidden rounded-lg border border-white/30 shadow-inner"
 									>
 										<img
-											src={optimizeImageUrl('/images/showcase/texture-grooved.jpg', 320, 72)}
+											src={optimizeImageUrl('/images/showcase/texture-grooved.jpg', 320, 85)}
 											alt="Klasične Linije"
 											class="h-full w-full object-cover"
 											loading="lazy"
@@ -110,7 +112,9 @@
 					{:else if activeTab === 'wood'}
 						<div class="relative h-full w-full">
 							<img
-								src={optimizeImageUrl('/images/showcase/texture-3d-wood.jpg', 828, 76)}
+								src={optimizeImageUrl('/images/showcase/texture-3d-wood.jpg', 1200, 88)}
+								srcset={`${optimizeImageUrl('/images/showcase/texture-3d-wood.jpg', 828, 86)} 828w, ${optimizeImageUrl('/images/showcase/texture-3d-wood.jpg', 1200, 88)} 1200w`}
+								sizes="(max-width: 1024px) 100vw, 60vw"
 								alt="3D Tekstura Drveta - Premium Reljef"
 								class="h-full w-full object-cover transition-transform duration-700 hover:scale-105"
 								loading="lazy"
@@ -136,7 +140,9 @@
 					{:else}
 						<div class="relative h-full w-full">
 							<img
-								src={optimizeImageUrl('/images/showcase/texture-grooved.jpg', 828, 76)}
+								src={optimizeImageUrl('/images/showcase/texture-grooved.jpg', 1200, 88)}
+								srcset={`${optimizeImageUrl('/images/showcase/texture-grooved.jpg', 828, 86)} 828w, ${optimizeImageUrl('/images/showcase/texture-grooved.jpg', 1200, 88)} 1200w`}
+								sizes="(max-width: 1024px) 100vw, 60vw"
 								alt="Klasične Linije - Moderni Minimalizam"
 								class="h-full w-full object-cover transition-transform duration-700 hover:scale-105"
 								loading="lazy"
