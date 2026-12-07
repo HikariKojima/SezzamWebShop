@@ -3,6 +3,7 @@
 	import { Plus, Edit3, Trash2, Package, Search } from '@lucide/svelte';
 
 	import { getAvailabilityLabel } from '$lib/adminOptions';
+	import { handleOptimizedImageError, optimizeImageUrl } from '$lib/images';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -133,9 +134,12 @@
 					<div class="flex items-center gap-3">
 						{#if product.imageUrl}
 							<img
-								src={product.imageUrl}
+								src={optimizeImageUrl(product.imageUrl, 320, 72)}
 								alt={product.name}
 								class="size-11 rounded-lg border border-[#e3e2e0] object-cover shrink-0"
+								loading="lazy"
+								decoding="async"
+								onerror={(e) => handleOptimizedImageError(e, product.imageUrl)}
 							/>
 						{:else}
 							<div
@@ -231,9 +235,12 @@
 					<div class="flex gap-3.5">
 						{#if product.imageUrl}
 							<img
-								src={product.imageUrl}
+								src={optimizeImageUrl(product.imageUrl, 320, 72)}
 								alt={product.name}
 								class="size-16 rounded-xl border border-[#e3e2e0] object-cover shrink-0"
+								loading="lazy"
+								decoding="async"
+								onerror={(e) => handleOptimizedImageError(e, product.imageUrl)}
 							/>
 						{:else}
 							<div

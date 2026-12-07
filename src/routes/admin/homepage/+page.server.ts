@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { sanitizeImageUrl } from '$lib/images';
 import { requireAdminSession } from '$lib/server/adminAuth';
 import { db } from '$lib/server/db';
 import { siteSettings } from '$lib/server/db/schema';
@@ -20,12 +21,12 @@ export const actions: Actions = {
 		const heroTagline = String(formData.get('heroTagline') ?? '').trim();
 		const heroTitle = String(formData.get('heroTitle') ?? '').trim();
 		const heroSubtitle = String(formData.get('heroSubtitle') ?? '').trim();
-		let heroImageUrl = String(formData.get('heroImageUrl') ?? '').trim() || null;
+		let heroImageUrl = sanitizeImageUrl(String(formData.get('heroImageUrl') ?? ''));
 
 		const spotlightQuote = String(formData.get('spotlightQuote') ?? '').trim();
 		const spotlightTitle = String(formData.get('spotlightTitle') ?? '').trim();
 		const spotlightSubtitle = String(formData.get('spotlightSubtitle') ?? '').trim();
-		let spotlightImageUrl = String(formData.get('spotlightImageUrl') ?? '').trim() || null;
+		let spotlightImageUrl = sanitizeImageUrl(String(formData.get('spotlightImageUrl') ?? ''));
 
 		const contactPhone = String(formData.get('contactPhone') ?? '').trim();
 		const contactEmail = String(formData.get('contactEmail') ?? '').trim();

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Image as ImageIcon, X, Loader2, AlertCircle, Star, Plus, Layers } from '@lucide/svelte';
 	import { compressImage } from '$lib/imageCompressor';
+	import { isTransientBlobUrl, sanitizeImageUrl } from '$lib/images';
 	import {
 		availabilityOptions,
 		productArtOptions,
@@ -83,9 +84,31 @@
 	);
 
 	let existingImagesJson = $derived(
-		JSON.stringify(imageList.filter((img) => img.isExisting).map((img) => img.url))
+		JSON.stringify(
+			imageList
+				.filter((img) => img.isExisting && !isTransientBlobUrl(img.url))
+				.map((img) => img.url)
+		)
 	);
-	let primaryImageUrl = $derived(imageList.length > 0 ? imageList[0].url : '');
+	let imageManifestJson = $derived.by(() => {
+		let fileIndex = 0;
+		const manifest: Array<{ type: 'existing'; url: string } | { type: 'new'; fileIndex: number }> =
+			[];
+
+		for (const img of imageList) {
+			if (img.isExisting) {
+				const cleanUrl = sanitizeImageUrl(img.url);
+				if (cleanUrl) {
+					manifest.push({ type: 'existing', url: cleanUrl });
+				}
+			} else if (img.file) {
+				manifest.push({ type: 'new', fileIndex });
+				fileIndex += 1;
+			}
+		}
+
+		return JSON.stringify(manifest);
+	});
 
 	$effect(() => {
 		if (product) {
@@ -99,10 +122,11 @@
 					const parsed = JSON.parse(product.images);
 					if (Array.isArray(parsed)) {
 						parsed.forEach((url, index) => {
-							if (typeof url === 'string' && url.trim()) {
+							const cleanUrl = sanitizeImageUrl(typeof url === 'string' ? url : null);
+							if (cleanUrl) {
 								initialImages.push({
-									id: `existing-${index}-${url.slice(-10)}`,
-									url: url.trim(),
+									id: `existing-${index}-${cleanUrl.slice(-10)}`,
+									url: cleanUrl,
 									isExisting: true
 								});
 							}
@@ -113,10 +137,11 @@
 				}
 			}
 
-			if (initialImages.length === 0 && product.imageUrl) {
+			const cleanPrimary = sanitizeImageUrl(product.imageUrl);
+			if (initialImages.length === 0 && cleanPrimary) {
 				initialImages.push({
-					id: `existing-0-${product.imageUrl.slice(-10)}`,
-					url: product.imageUrl,
+					id: `existing-0-${cleanPrimary.slice(-10)}`,
+					url: cleanPrimary,
 					isExisting: true
 				});
 			}
@@ -171,8 +196,8 @@
 				}
 
 				const compressed = await compressImage(f, {
-					maxDimension: 1600,
-					quality: 0.82
+					maxDimension: 1200,
+					quality: 0.78
 				});
 
 				const previewUrl = URL.createObjectURL(compressed);
@@ -197,7 +222,7 @@
 	}
 
 	function handleAddManualUrl() {
-		const trimmed = manualUrl.trim();
+		const trimmed = sanitizeImageUrl(manualUrl);
 		if (!trimmed) return;
 
 		imageList.push({
@@ -226,9 +251,9 @@
 	}
 </script>
 
-<!-- Hidden form fields that automatically serialize the multi-image payload -->
+<!-- Hidden form fields that automatically serialize the multi-image payload (never transient blob: URLs) -->
 <input type="hidden" name="existingImages" value={existingImagesJson} />
-<input type="hidden" name="imageUrl" value={primaryImageUrl} />
+<input type="hidden" name="imageManifest" value={imageManifestJson} />
 <input type="hidden" name="hasDualSide" value={hasDualSide ? 'true' : 'false'} />
 <input id="admin-product-files-sync" type="file" multiple name="imageFiles" class="hidden" />
 
@@ -355,7 +380,10 @@
 				name="categoryId"
 			>
 				{#each availableCategories as option (option.value)}
-					<option value={option.value} selected={(product?.categoryId ?? 'wpc') === option.value}>
+					<option
+						value={option.value}
+						selected={(product?.categoryId ?? availableCategories[0]?.value ?? 'wpc') === option.value}
+					>
 						{option.label}
 					</option>
 				{/each}
@@ -526,7 +554,7 @@
 							<span
 								class="rounded-full bg-[#efeeeb] px-2 py-0.5 text-[11px] font-semibold text-[#434843]"
 							>
-								Podržan Carousel & Slideshow
+								Galerija u pregledu artikla
 							</span>
 						</div>
 						<p class="mt-1 text-xs text-[#5b5f60]">

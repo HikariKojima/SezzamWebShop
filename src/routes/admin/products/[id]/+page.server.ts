@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import { asc, eq } from 'drizzle-orm';
 
 import { requireAdminSession } from '$lib/server/adminAuth';
+import { sanitizeProductImages } from '$lib/images';
 import { parseProductForm } from '$lib/server/adminProducts';
 import { db } from '$lib/server/db';
 import { categories, products } from '$lib/server/db/schema';
@@ -24,9 +25,13 @@ export const load: PageServerLoad = async ({ cookies, params }) => {
 		.from(categories)
 		.orderBy(asc(categories.sortOrder));
 
+	const cleanMedia = sanitizeProductImages(product.imageUrl, product.images);
+
 	return {
 		product: {
 			...product,
+			imageUrl: cleanMedia.imageUrl,
+			images: cleanMedia.images.length > 0 ? JSON.stringify(cleanMedia.images) : null,
 			price: product.priceCents / 100,
 			originalPrice: product.originalPriceCents ? product.originalPriceCents / 100 : null
 		},

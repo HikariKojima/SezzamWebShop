@@ -8,6 +8,7 @@
 		Phone,
 		ShoppingBag
 	} from '@lucide/svelte';
+	import { handleOptimizedImageError, optimizeImageUrl, sanitizeProductImages } from '$lib/images';
 	import type { Product } from '$lib/types/product';
 
 	let {
@@ -36,12 +37,7 @@
 	let slides = $derived.by<ModalSlide[]>(() => {
 		if (!product) return [];
 
-		const rawImages =
-			product.images && product.images.length > 0
-				? product.images
-				: product.imageUrl
-					? [product.imageUrl]
-					: [];
+		const rawImages = sanitizeProductImages(product.imageUrl, product.images).images;
 
 		const result: ModalSlide[] = [];
 
@@ -133,9 +129,11 @@
 									<!-- Left Half: Lice A (3D Wood) -->
 									<div class="relative w-1/2 h-full overflow-hidden border-r border-white/60">
 										<img
-											src={currentSlide.leftUrl}
+											src={optimizeImageUrl(currentSlide.leftUrl, 828, 80)}
 											alt="Lice A: 3D Tekstura Drveta"
 											class="h-full w-full object-cover"
+											decoding="async"
+											onerror={(e) => handleOptimizedImageError(e, currentSlide.leftUrl)}
 										/>
 										<div
 											class="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/80 via-black/30 to-transparent p-2.5 text-center"
@@ -151,9 +149,11 @@
 									<!-- Right Half: Lice B (Grooved Lines) -->
 									<div class="relative w-1/2 h-full overflow-hidden">
 										<img
-											src={currentSlide.rightUrl}
+											src={optimizeImageUrl(currentSlide.rightUrl, 828, 80)}
 											alt="Lice B: Klasične Ripne"
 											class="h-full w-full object-cover"
+											decoding="async"
+											onerror={(e) => handleOptimizedImageError(e, currentSlide.rightUrl)}
 										/>
 										<div
 											class="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/80 via-black/30 to-transparent p-2.5 text-center"
@@ -177,7 +177,13 @@
 								</div>
 							{:else}
 								<!-- Standard Photo -->
-								<img src={currentSlide.url} alt={product.name} class="h-full w-full object-cover" />
+								<img
+									src={optimizeImageUrl(currentSlide.url, 1080, 80)}
+									alt={product.name}
+									class="h-full w-full object-cover"
+									decoding="async"
+									onerror={(e) => handleOptimizedImageError(e, currentSlide.url)}
+								/>
 							{/if}
 						{:else}
 							<div class="flex h-full w-full items-center justify-center p-6">
@@ -230,8 +236,22 @@
 								>
 									{#if slide.type === 'split'}
 										<div class="flex h-full w-full">
-											<img src={slide.leftUrl} alt="Lice A" class="h-full w-1/2 object-cover" />
-											<img src={slide.rightUrl} alt="Lice B" class="h-full w-1/2 object-cover" />
+											<img
+												src={optimizeImageUrl(slide.leftUrl, 320, 70)}
+												alt="Lice A"
+												class="h-full w-1/2 object-cover"
+												loading="lazy"
+												decoding="async"
+												onerror={(e) => handleOptimizedImageError(e, slide.leftUrl)}
+											/>
+											<img
+												src={optimizeImageUrl(slide.rightUrl, 320, 70)}
+												alt="Lice B"
+												class="h-full w-1/2 object-cover"
+												loading="lazy"
+												decoding="async"
+												onerror={(e) => handleOptimizedImageError(e, slide.rightUrl)}
+											/>
 										</div>
 										<span
 											class="absolute inset-x-0 bottom-0 bg-[#1b3022]/90 text-[8px] font-black text-white text-center"
@@ -240,9 +260,12 @@
 										</span>
 									{:else}
 										<img
-											src={slide.url}
+											src={optimizeImageUrl(slide.url, 320, 70)}
 											alt={`Minijatura ${idx + 1}`}
 											class="h-full w-full object-cover"
+											loading="lazy"
+											decoding="async"
+											onerror={(e) => handleOptimizedImageError(e, slide.url)}
 										/>
 									{/if}
 								</button>

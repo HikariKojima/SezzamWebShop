@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { Sparkles, ArrowRight, Layers } from '@lucide/svelte';
+	import { handleOptimizedImageError, optimizeImageUrl, sanitizeImageUrl } from '$lib/images';
 	import type { SiteSettings } from '$lib/types/settings';
 
 	let { settings }: { settings?: SiteSettings } = $props();
@@ -19,7 +20,7 @@
 			'Jedna daska, dva estetska rješenja. Prilikom postavljanja slobodno birate koje lice okrećete prema gore, ili ih kombinujete za unikatne bordure i prelaze.'
 	);
 	let terraceImage = $derived(
-		settings?.spotlightImageUrl || '/images/showcase/wpc-dual-terrace.jpg'
+		sanitizeImageUrl(settings?.spotlightImageUrl) || '/images/showcase/wpc-dual-terrace.jpg'
 	);
 </script>
 
@@ -45,10 +46,12 @@
 						<!-- Split View comparison -->
 						<div class="relative h-full w-full">
 							<img
-								src={terraceImage}
+								src={optimizeImageUrl(terraceImage, 828, 76)}
 								alt="Dva lica savršenstva - Sezzam WPC Decking"
 								class="h-full w-full object-cover brightness-[0.92] transition-transform duration-700 hover:scale-105"
 								loading="lazy"
+								decoding="async"
+								onerror={(e) => handleOptimizedImageError(e, terraceImage)}
 							/>
 
 							<!-- Split Overlay Panels (Bottom Preview Bar) -->
@@ -60,11 +63,13 @@
 										class="size-10 shrink-0 overflow-hidden rounded-lg border border-white/30 shadow-inner"
 									>
 										<img
-											src="/images/showcase/texture-3d-wood.jpg"
+											src={optimizeImageUrl('/images/showcase/texture-3d-wood.jpg', 320, 72)}
 											alt="3D Tekstura Drveta"
 											class="h-full w-full object-cover"
 											loading="lazy"
 											decoding="async"
+											onerror={(e) =>
+												handleOptimizedImageError(e, '/images/showcase/texture-3d-wood.jpg')}
 										/>
 									</div>
 									<div>
@@ -83,11 +88,13 @@
 										class="size-10 shrink-0 overflow-hidden rounded-lg border border-white/30 shadow-inner"
 									>
 										<img
-											src="/images/showcase/texture-grooved.jpg"
+											src={optimizeImageUrl('/images/showcase/texture-grooved.jpg', 320, 72)}
 											alt="Klasične Linije"
 											class="h-full w-full object-cover"
 											loading="lazy"
 											decoding="async"
+											onerror={(e) =>
+												handleOptimizedImageError(e, '/images/showcase/texture-grooved.jpg')}
 										/>
 									</div>
 									<div>
@@ -103,11 +110,13 @@
 					{:else if activeTab === 'wood'}
 						<div class="relative h-full w-full">
 							<img
-								src="/images/showcase/texture-3d-wood.jpg"
+								src={optimizeImageUrl('/images/showcase/texture-3d-wood.jpg', 828, 76)}
 								alt="3D Tekstura Drveta - Premium Reljef"
 								class="h-full w-full object-cover transition-transform duration-700 hover:scale-105"
 								loading="lazy"
 								decoding="async"
+								onerror={(e) =>
+									handleOptimizedImageError(e, '/images/showcase/texture-3d-wood.jpg')}
 							/>
 							<div
 								class="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 to-transparent"
@@ -127,11 +136,13 @@
 					{:else}
 						<div class="relative h-full w-full">
 							<img
-								src="/images/showcase/texture-grooved.jpg"
+								src={optimizeImageUrl('/images/showcase/texture-grooved.jpg', 828, 76)}
 								alt="Klasične Linije - Moderni Minimalizam"
 								class="h-full w-full object-cover transition-transform duration-700 hover:scale-105"
 								loading="lazy"
 								decoding="async"
+								onerror={(e) =>
+									handleOptimizedImageError(e, '/images/showcase/texture-grooved.jpg')}
 							/>
 							<div
 								class="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 to-transparent"

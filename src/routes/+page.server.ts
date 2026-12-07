@@ -21,13 +21,14 @@ import type { Actions } from './$types';
 const MAX_ITEM_QUANTITY = 10_000;
 
 import { products as fallbackProducts } from '$lib/data/products';
+import { sanitizeProductImages } from '$lib/images';
 import { getSiteSettings } from '$lib/server/siteSettings';
 import { defaultSiteSettings } from '$lib/types/settings';
 import { sendInquiryNotification } from '$lib/server/email';
 
 export async function load({ setHeaders }) {
 	setHeaders({
-		'cache-control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600'
+		'cache-control': 'public, max-age=0, s-maxage=15, stale-while-revalidate=60'
 	});
 	try {
 		const rows = await db
@@ -39,18 +40,7 @@ export async function load({ setHeaders }) {
 		const catRows = await db.select().from(categoriesTable).orderBy(asc(categoriesTable.sortOrder));
 
 		const products: Product[] = rows.map((product) => {
-			let images: string[] = [];
-			if (product.images) {
-				try {
-					const parsed = JSON.parse(product.images);
-					if (Array.isArray(parsed)) images = parsed.filter(Boolean);
-				} catch {
-					images = [];
-				}
-			}
-			if (images.length === 0 && product.imageUrl) {
-				images = [product.imageUrl];
-			}
+			const cleanMedia = sanitizeProductImages(product.imageUrl, product.images);
 			return {
 				id: product.id,
 				name: product.name,
@@ -65,8 +55,8 @@ export async function load({ setHeaders }) {
 				category: product.categoryId as ProductCategory,
 				availability: product.availability as ProductAvailability,
 				art: product.art as ProductArt,
-				imageUrl: product.imageUrl,
-				images,
+				imageUrl: cleanMedia.imageUrl,
+				images: cleanMedia.images,
 				hasDualSide: Boolean(product.hasDualSide)
 			};
 		});

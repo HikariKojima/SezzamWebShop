@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { MapPin, Phone, Mail, Clock, ArrowUpRight } from '@lucide/svelte';
+	import { handleOptimizedImageError, optimizeImageUrl } from '$lib/images';
 
 	const googleMapsUrl =
 		'https://maps.google.com/maps?vet=10CAAQoqAOahcKEwjo1LDRnsiWAxUAAAAAHQAAAAAQCA..i&pvq=Cg0vZy8xMXlqaGpwMjB6IgwKBnNlenphbRACGAM&lqi=CgpzZXp6YW0gYmloSJ6QqvjBvYCACFoUEAAYACIKc2V6emFtIGJpaDICaHKSAQl3YXJlaG91c2U&fvr=1&cs=1&um=1&ie=UTF-8&fb=1&gl=ba&sa=X&ftid=0x4758b5007a0f380d:0x6bf45d9d0e160531';
@@ -20,11 +21,14 @@
 					aria-label="Sezzam početna"
 				>
 					<img
-						src="/images/logo/sezzam-logo-white.png"
+						src={optimizeImageUrl('/images/logo/sezzam-logo-white.png', 320, 82)}
 						alt="Sezzam"
 						class="h-10 sm:h-11 w-auto object-contain"
 						width="887"
 						height="434"
+						loading="lazy"
+						decoding="async"
+						onerror={(e) => handleOptimizedImageError(e, '/images/logo/sezzam-logo-white.png')}
 					/>
 				</a>
 				<p class="mt-3 text-xs font-semibold uppercase tracking-wider text-[#8da391]">

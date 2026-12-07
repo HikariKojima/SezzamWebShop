@@ -3,6 +3,7 @@
 	import { PhoneCall, ShoppingCart, Search, X, Calculator } from '@lucide/svelte';
 
 	import * as Command from '$lib/components/ui/command/index.js';
+	import { handleOptimizedImageError, optimizeImageUrl } from '$lib/images';
 	import type { Product } from '$lib/types/product';
 
 	let {
@@ -67,11 +68,13 @@
 				aria-label="Sezzam početna"
 			>
 				<img
-					src="/images/logo/sezzam-logo-full.png"
+					src={optimizeImageUrl('/images/logo/sezzam-logo-full.png', 320, 82)}
 					alt="Sezzam"
 					class="h-9 sm:h-10 md:h-11 w-auto object-contain"
 					width="887"
 					height="434"
+					decoding="async"
+					onerror={(e) => handleOptimizedImageError(e, '/images/logo/sezzam-logo-full.png')}
 				/>
 			</a>
 			<div class="flex items-center gap-2 lg:hidden">

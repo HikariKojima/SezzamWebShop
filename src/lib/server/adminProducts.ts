@@ -5,15 +5,15 @@ import { put } from '@vercel/blob';
 import {
 	availabilityOptions,
 	productArtOptions,
-	productCategoryOptions,
 	productUnitTypeOptions,
 	type ProductArtValue,
 	type ProductAvailabilityValue,
 	type ProductCategoryValue,
 	type ProductUnitTypeValue
 } from '$lib/adminOptions';
+import { sanitizeImageUrl } from '$lib/images';
 import { db } from '$lib/server/db';
-import { products } from '$lib/server/db/schema';
+import { categories, products } from '$lib/server/db/schema';
 
 type ProductFormValues = {
 	name: string;
@@ -34,6 +34,10 @@ type ProductFormValues = {
 	active: boolean;
 	sortOrder: number;
 };
+
+type ImageManifestEntry =
+	| { type: 'existing'; url: string }
+	| { type: 'new'; fileIndex: number };
 
 async function uploadSingleFile(file: File): Promise<string | null> {
 	if (!file || typeof file !== 'object' || !('size' in file) || file.size === 0) {
@@ -85,7 +89,6 @@ async function uploadSingleFile(file: File): Promise<string | null> {
 }
 
 const availabilityValues = availabilityOptions.map((option) => option.value);
-const categoryValues = productCategoryOptions.map((option) => option.value);
 const unitTypeValues = productUnitTypeOptions.map((option) => option.value);
 const artValues = productArtOptions.map((option) => option.value);
 
@@ -120,6 +123,38 @@ function parseOption<T extends string>(
 	return allowedValues.includes(value as T) ? (value as T) : null;
 }
 
+function parseImageManifest(raw: FormDataEntryValue | null): ImageManifestEntry[] | null {
+	if (typeof raw !== 'string' || !raw.trim()) return null;
+
+	try {
+		const parsed = JSON.parse(raw) as unknown;
+		if (!Array.isArray(parsed)) return null;
+
+		const entries: ImageManifestEntry[] = [];
+		for (const item of parsed) {
+			if (!item || typeof item !== 'object') continue;
+			const record = item as Record<string, unknown>;
+
+			if (record.type === 'existing' && typeof record.url === 'string') {
+				const cleanUrl = sanitizeImageUrl(record.url);
+				if (cleanUrl) {
+					entries.push({ type: 'existing', url: cleanUrl });
+				}
+			} else if (
+				record.type === 'new' &&
+				typeof record.fileIndex === 'number' &&
+				Number.isInteger(record.fileIndex) &&
+				record.fileIndex >= 0
+			) {
+				entries.push({ type: 'new', fileIndex: record.fileIndex });
+			}
+		}
+		return entries;
+	} catch {
+		return null;
+	}
+}
+
 export async function parseProductForm(formData: FormData) {
 	const name = parseRequiredText(formData, 'name', 180);
 	const description = parseRequiredText(formData, 'description', 2000);
@@ -133,9 +168,25 @@ export async function parseProductForm(formData: FormData) {
 		priceCents = originalPriceCents;
 		originalPriceCents = temp;
 	}
+
 	const unit = parseRequiredText(formData, 'unit', 80);
 	const unitType = parseOption(formData.get('unitType'), unitTypeValues);
-	const categoryId = parseOption(formData.get('categoryId'), categoryValues);
+
+	// Validate categoryId dynamically against the database categories table (supports newly created categories like "tapete")
+	const rawCategoryId = String(formData.get('categoryId') ?? '').trim();
+	let categoryId: string | null = null;
+	if (rawCategoryId) {
+		const [existingCategory] = await db
+			.select({ id: categories.id })
+			.from(categories)
+			.where(eq(categories.id, rawCategoryId))
+			.limit(1);
+
+		if (existingCategory) {
+			categoryId = existingCategory.id;
+		}
+	}
+
 	const tag = parseRequiredText(formData, 'tag', 80);
 	const stockLabel = parseRequiredText(formData, 'stockLabel', 80);
 	const stockQuantity = parseNonNegativeInteger(formData.get('stockQuantity'));
@@ -145,84 +196,113 @@ export async function parseProductForm(formData: FormData) {
 	const hasDualSide =
 		formData.get('hasDualSide') === 'true' || formData.get('hasDualSide') === 'on';
 
-	// Collect existing images preserved by user in the admin UI
-	let existingImages: string[] = [];
-	const rawExistingImages = formData.get('existingImages');
-	if (typeof rawExistingImages === 'string' && rawExistingImages.trim()) {
-		try {
-			const parsed = JSON.parse(rawExistingImages);
-			if (Array.isArray(parsed)) {
-				existingImages = parsed.filter(
-					(item): item is string => typeof item === 'string' && item.trim().length > 0
-				);
-			}
-		} catch {
-			existingImages = [];
-		}
-	}
+	// Validate required fields BEFORE uploading files so invalid forms fail fast without orphaned blobs
+	const invalidFields: string[] = [];
+	if (!name) invalidFields.push('Naziv');
+	if (!description) invalidFields.push('Opis');
+	if (priceCents === null) invalidFields.push('Cijena');
+	if (!unit) invalidFields.push('Jedinica mjere');
+	if (!unitType) invalidFields.push('Tip jedinice');
+	if (!categoryId) invalidFields.push('Kategorija');
+	if (!tag) invalidFields.push('Značka (Tag)');
+	if (!stockLabel) invalidFields.push('Interna napomena o stanju');
+	if (stockQuantity === null) invalidFields.push('Količina na stanju');
+	if (!availability) invalidFields.push('Status dostupnosti');
+	if (!art) invalidFields.push('Ilustracija');
+	if (sortOrder === null) invalidFields.push('Redoslijed prikaza');
 
-	// Legacy or direct manual URL
-	const directImageUrl = String(formData.get('imageUrl') ?? '').trim();
-	if (directImageUrl && !existingImages.includes(directImageUrl)) {
-		existingImages.push(directImageUrl);
+	if (invalidFields.length > 0) {
+		return fail(400, {
+			error: `Provjerite sljedeća polja proizvoda: ${invalidFields.join(', ')}.`
+		});
 	}
 
 	// Process newly uploaded files (can be multiple files under imageFiles or imageFile)
-	const rawFiles = [...formData.getAll('imageFiles'), ...formData.getAll('imageFile')];
-	const uploadedUrls: string[] = [];
+	const rawFiles = [...formData.getAll('imageFiles'), ...formData.getAll('imageFile')].filter(
+		(fileCandidate): fileCandidate is File =>
+			Boolean(
+				fileCandidate &&
+					typeof fileCandidate === 'object' &&
+					'size' in fileCandidate &&
+					(fileCandidate as File).size > 0
+			)
+	);
 
-	for (const fileCandidate of rawFiles) {
-		if (
-			fileCandidate &&
-			typeof fileCandidate === 'object' &&
-			'size' in fileCandidate &&
-			(fileCandidate as File).size > 0
-		) {
-			const uploadedUrl = await uploadSingleFile(fileCandidate as File);
-			if (uploadedUrl) {
-				uploadedUrls.push(uploadedUrl);
-			}
-		}
+	const uploadedUrls: (string | null)[] = [];
+	for (const file of rawFiles) {
+		const uploadedUrl = await uploadSingleFile(file);
+		uploadedUrls.push(sanitizeImageUrl(uploadedUrl));
 	}
 
-	const allImages = [...existingImages, ...uploadedUrls];
+	// Build final ordered image list (never allowing transient browser blob: URLs)
+	const manifest = parseImageManifest(formData.get('imageManifest'));
+	let orderedImages: string[] = [];
+
+	if (manifest !== null) {
+		for (const entry of manifest) {
+			if (entry.type === 'existing') {
+				orderedImages.push(entry.url);
+			} else {
+				const uploaded = uploadedUrls[entry.fileIndex];
+				if (uploaded) orderedImages.push(uploaded);
+			}
+		}
+		// Include any uploaded files not referenced in manifest (safety fallback)
+		for (const uploaded of uploadedUrls) {
+			if (uploaded && !orderedImages.includes(uploaded)) {
+				orderedImages.push(uploaded);
+			}
+		}
+	} else {
+		// Backward-compatible fallback for forms without imageManifest
+		const existingImages: string[] = [];
+		const rawExistingImages = formData.get('existingImages');
+		if (typeof rawExistingImages === 'string' && rawExistingImages.trim()) {
+			try {
+				const parsed = JSON.parse(rawExistingImages);
+				if (Array.isArray(parsed)) {
+					for (const item of parsed) {
+						const clean = sanitizeImageUrl(typeof item === 'string' ? item : null);
+						if (clean) existingImages.push(clean);
+					}
+				}
+			} catch {
+				// Ignore malformed JSON
+			}
+		}
+
+		const directImageUrl = sanitizeImageUrl(String(formData.get('imageUrl') ?? ''));
+		if (directImageUrl && !existingImages.includes(directImageUrl)) {
+			existingImages.push(directImageUrl);
+		}
+
+		orderedImages = [
+			...existingImages,
+			...uploadedUrls.filter((url): url is string => Boolean(url))
+		];
+	}
+
+	const allImages = Array.from(new Set(orderedImages.filter((url) => Boolean(sanitizeImageUrl(url)))));
 	const primaryImageUrl = allImages.length > 0 ? allImages[0] : null;
 	const serializedImages = allImages.length > 0 ? JSON.stringify(allImages) : null;
 
-	if (
-		!name ||
-		!description ||
-		priceCents === null ||
-		!unit ||
-		!unitType ||
-		!categoryId ||
-		!tag ||
-		!stockLabel ||
-		stockQuantity === null ||
-		!availability ||
-		!art ||
-		sortOrder === null
-	) {
-		return fail(400, { error: 'Provjerite podatke proizvoda.' });
-	}
-
 	const values: ProductFormValues = {
-		name,
-		description,
-		priceCents,
+		name: name!,
+		description: description!,
+		priceCents: priceCents!,
 		originalPriceCents,
-		unit,
-		unitType,
-		categoryId,
-		tag,
-		stockLabel,
-		stockQuantity,
-		availability,
-		art,
+		unit: unit!,
+		unitType: unitType!,
+		categoryId: categoryId!,
+		tag: tag!,
+		stockLabel: stockLabel!,
+		stockQuantity: stockQuantity!,
+		availability: availability!,
+		art: art!,
 		imageUrl: primaryImageUrl,
 		images: serializedImages,
 		hasDualSide,
-		sortOrder,
+		sortOrder: sortOrder!,
 		active: formData.has('active')
 	};
 

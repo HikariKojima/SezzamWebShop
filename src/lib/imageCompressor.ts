@@ -1,17 +1,81 @@
 /**
- * Client-side image compressor using HTML Canvas.
- * Automatically resizes large images (e.g. 10MB+ smartphone photos)
- * and compresses them to clean WebP/JPEG formats (~200-500 KB),
- * preventing Vercel 413 Function Payload Too Large errors.
+ * Cross-browser client-side image compressor using HTML Canvas.
+ * Handles Safari/iOS (where canvas.toBlob(..., 'image/webp') silently falls back to uncompressed PNG!)
+ * by inspecting the actual returned MIME type and falling back to JPEG when WebP encoding is unsupported.
+ * Keeps product & banner images crisp and lightweight (~80-250 KB) before upload.
  */
 
 export interface CompressionOptions {
 	maxDimension?: number;
 	quality?: number;
+	maxFileSizeBytes?: number;
+}
+
+function canvasToBlob(
+	canvas: HTMLCanvasElement,
+	mimeType: string,
+	quality: number
+): Promise<Blob | null> {
+	return new Promise((resolve) => {
+		canvas.toBlob((blob) => resolve(blob), mimeType, quality);
+	});
+}
+
+function drawResizedCanvas(img: HTMLImageElement, maxDimension: number): HTMLCanvasElement {
+	let width = img.naturalWidth || img.width;
+	let height = img.naturalHeight || img.height;
+
+	if (width > maxDimension || height > maxDimension) {
+		if (width > height) {
+			height = Math.round((height * maxDimension) / width);
+			width = maxDimension;
+		} else {
+			width = Math.round((width * maxDimension) / height);
+			height = maxDimension;
+		}
+	}
+
+	const canvas = document.createElement('canvas');
+	canvas.width = Math.max(1, width);
+	canvas.height = Math.max(1, height);
+
+	const ctx = canvas.getContext('2d');
+	if (ctx) {
+		ctx.fillStyle = '#ffffff';
+		ctx.fillRect(0, 0, canvas.width, canvas.height);
+		ctx.imageSmoothingEnabled = true;
+		ctx.imageSmoothingQuality = 'high';
+		ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+	}
+
+	return canvas;
+}
+
+async function encodeCompressedBlob(
+	canvas: HTMLCanvasElement,
+	quality: number
+): Promise<{ blob: Blob; mimeType: 'image/webp' | 'image/jpeg'; ext: 'webp' | 'jpg' } | null> {
+	// Try WebP first; Safari silently returns image/png when WebP canvas encoding is unsupported
+	const webpBlob = await canvasToBlob(canvas, 'image/webp', quality);
+	if (webpBlob && webpBlob.type === 'image/webp') {
+		return { blob: webpBlob, mimeType: 'image/webp', ext: 'webp' };
+	}
+
+	// Reliable universal fallback: JPEG (supported in 100% of browsers including iOS Safari)
+	const jpegBlob = await canvasToBlob(canvas, 'image/jpeg', quality);
+	if (jpegBlob && jpegBlob.type === 'image/jpeg') {
+		return { blob: jpegBlob, mimeType: 'image/jpeg', ext: 'jpg' };
+	}
+
+	return null;
 }
 
 export async function compressImage(file: File, options: CompressionOptions = {}): Promise<File> {
-	const { maxDimension = 1600, quality = 0.82 } = options;
+	const {
+		maxDimension = 1200,
+		quality = 0.78,
+		maxFileSizeBytes = 300 * 1024
+	} = options;
 
 	// Only process raster images; leave SVGs or gifs alone
 	if (
@@ -22,91 +86,55 @@ export async function compressImage(file: File, options: CompressionOptions = {}
 		return file;
 	}
 
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader();
+	const objectUrl = URL.createObjectURL(file);
 
-		reader.onerror = () => {
-			reject(new Error('Neuspješno čitanje odabrane datoteke.'));
-		};
+	try {
+		const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+			const image = new Image();
+			image.onload = () => resolve(image);
+			image.onerror = () => reject(new Error('Datoteka nije ispravna slika ili je oštećena.'));
+			image.src = objectUrl;
+		});
 
-		reader.onload = () => {
-			const img = new Image();
+		const naturalWidth = img.naturalWidth || img.width;
+		const naturalHeight = img.naturalHeight || img.height;
 
-			img.onerror = () => {
-				reject(new Error('Datoteka nije ispravna slika ili je oštećena.'));
-			};
+		if (naturalWidth === 0 || naturalHeight === 0) {
+			throw new Error('Slika ima neispravne dimenzije.');
+		}
 
-			img.onload = () => {
-				let width = img.naturalWidth || img.width;
-				let height = img.naturalHeight || img.height;
+		let canvas = drawResizedCanvas(img, maxDimension);
+		let encoded = await encodeCompressedBlob(canvas, quality);
 
-				if (width === 0 || height === 0) {
-					reject(new Error('Slika ima neispravne dimenzije.'));
-					return;
-				}
+		// Second pass if still heavier than target size
+		if (encoded && encoded.blob.size > maxFileSizeBytes) {
+			const smallerDimension = Math.min(maxDimension, 960);
+			if (smallerDimension < maxDimension && (naturalWidth > smallerDimension || naturalHeight > smallerDimension)) {
+				canvas = drawResizedCanvas(img, smallerDimension);
+			}
+			const tighter = await encodeCompressedBlob(canvas, Math.max(0.62, quality - 0.14));
+			if (tighter && tighter.blob.size < encoded.blob.size) {
+				encoded = tighter;
+			}
+		}
 
-				// Scale down proportionally if larger than maxDimension
-				if (width > maxDimension || height > maxDimension) {
-					if (width > height) {
-						height = Math.round((height * maxDimension) / width);
-						width = maxDimension;
-					} else {
-						width = Math.round((width * maxDimension) / height);
-						height = maxDimension;
-					}
-				}
+		if (!encoded) {
+			return file;
+		}
 
-				const canvas = document.createElement('canvas');
-				canvas.width = width;
-				canvas.height = height;
+		// Keep original ONLY if it's already small in bytes and smaller than compressed result
+		if (file.size <= maxFileSizeBytes && encoded.blob.size >= file.size) {
+			return file;
+		}
 
-				const ctx = canvas.getContext('2d');
-				if (!ctx) {
-					// Fallback to original file if canvas 2D context is unavailable
-					resolve(file);
-					return;
-				}
+		const baseName = file.name.replace(/\.[^/.]+$/, '').trim() || 'proizvod';
+		const newFileName = `${baseName}.${encoded.ext}`;
 
-				// Ensure crisp image rendering on canvas
-				ctx.imageSmoothingEnabled = true;
-				ctx.imageSmoothingQuality = 'high';
-				ctx.drawImage(img, 0, 0, width, height);
-
-				const outputMimeType = 'image/webp';
-
-				canvas.toBlob(
-					(blob) => {
-						if (!blob) {
-							// Fallback if browser failed to produce blob
-							resolve(file);
-							return;
-						}
-
-						// If compressed blob is unexpectedly larger than original (e.g. already compressed tiny image), keep original
-						if (blob.size >= file.size) {
-							resolve(file);
-							return;
-						}
-
-						// Generate clean filename with .webp extension
-						const baseName = file.name.replace(/\.[^/.]+$/, '').trim() || 'proizvod';
-						const newFileName = `${baseName}.webp`;
-
-						const compressedFile = new File([blob], newFileName, {
-							type: outputMimeType,
-							lastModified: Date.now()
-						});
-
-						resolve(compressedFile);
-					},
-					outputMimeType,
-					quality
-				);
-			};
-
-			img.src = reader.result as string;
-		};
-
-		reader.readAsDataURL(file);
-	});
+		return new File([encoded.blob], newFileName, {
+			type: encoded.mimeType,
+			lastModified: Date.now()
+		});
+	} finally {
+		URL.revokeObjectURL(objectUrl);
+	}
 }

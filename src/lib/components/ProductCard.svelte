@@ -1,13 +1,14 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { fade, fly } from 'svelte/transition';
-	import { Calculator, ChevronLeft, ChevronRight, Layers, Eye } from '@lucide/svelte';
+	import { Calculator, Layers, Eye } from '@lucide/svelte';
 
+	import { handleOptimizedImageError, optimizeImageUrl, sanitizeProductImages } from '$lib/images';
 	import type { Product } from '$lib/types/product';
 
 	let {
 		product,
 		quantity,
+		eager = false,
 		onAdd,
 		onIncrease,
 		onDecrease,
@@ -16,6 +17,7 @@
 	}: {
 		product: Product;
 		quantity: number;
+		eager?: boolean;
 		onAdd: () => void;
 		onIncrease: () => void;
 		onDecrease: () => void;
@@ -23,40 +25,10 @@
 		onOpenQuickView?: (product: Product) => void;
 	} = $props();
 
-	type CardSlide =
-		{ type: 'split'; leftUrl: string; rightUrl: string } | { type: 'image'; url: string };
-
-	let currentSlide = $state(0);
-	let isHovered = $state(false);
-	let isVisibleOnScreen = $state(false);
-	let cardElement: HTMLElement | null = $state(null);
-
-	// Touch tracking for swipe
-	let touchStartX = 0;
-	let touchEndX = 0;
-
-	let slides = $derived.by<CardSlide[]>(() => {
-		const rawImages =
-			product.images && product.images.length > 0
-				? product.images
-				: product.imageUrl
-					? [product.imageUrl]
-					: [];
-
-		const result: CardSlide[] = [];
-
-		if (product.hasDualSide) {
-			const left = rawImages[0] || '/images/showcase/texture-3d-wood.jpg';
-			const right = rawImages[1] || '/images/showcase/texture-grooved.jpg';
-			result.push({ type: 'split', leftUrl: left, rightUrl: right });
-		}
-
-		for (const url of rawImages) {
-			result.push({ type: 'image', url });
-		}
-
-		return result;
-	});
+	let cleanMedia = $derived(sanitizeProductImages(product.imageUrl, product.images));
+	let primaryImage = $derived(cleanMedia.imageUrl);
+	let splitLeftImage = $derived(cleanMedia.images[0] || '/images/showcase/texture-3d-wood.jpg');
+	let splitRightImage = $derived(cleanMedia.images[1] || '/images/showcase/texture-grooved.jpg');
 
 	function formatPrice(price: number) {
 		return price.toFixed(2).replace('.', ',');
@@ -86,78 +58,15 @@
 			product.name.toLowerCase().includes('pod') ||
 			product.name.toLowerCase().includes('ploce')
 	);
-
-	function nextSlide(e?: Event) {
-		if (e) e.stopPropagation();
-		if (slides.length <= 1) return;
-		currentSlide = (currentSlide + 1) % slides.length;
-	}
-
-	function prevSlide(e?: Event) {
-		if (e) e.stopPropagation();
-		if (slides.length <= 1) return;
-		currentSlide = (currentSlide - 1 + slides.length) % slides.length;
-	}
-
-	function goToSlide(index: number, e?: Event) {
-		if (e) e.stopPropagation();
-		currentSlide = index;
-	}
-
-	function handleTouchStart(e: TouchEvent) {
-		touchStartX = e.changedTouches[0].screenX;
-	}
-
-	function handleTouchEnd(e: TouchEvent) {
-		touchEndX = e.changedTouches[0].screenX;
-		const diff = touchStartX - touchEndX;
-		if (Math.abs(diff) > 40) {
-			if (diff > 0) {
-				nextSlide();
-			} else {
-				prevSlide();
-			}
-		}
-	}
-
-	// Performance-optimized Auto-Slideshow: ONLY active when card is visible in viewport!
-	onMount(() => {
-		if (!cardElement) return;
-
-		const observer = new IntersectionObserver(
-			(entries) => {
-				for (const entry of entries) {
-					isVisibleOnScreen = entry.isIntersecting;
-				}
-			},
-			{ threshold: 0.2 }
-		);
-
-		observer.observe(cardElement);
-
-		const interval = setInterval(() => {
-			if (slides.length > 1 && isVisibleOnScreen && !isHovered) {
-				currentSlide = (currentSlide + 1) % slides.length;
-			}
-		}, 3600);
-
-		return () => {
-			observer.disconnect();
-			clearInterval(interval);
-		};
-	});
 </script>
 
 <article
-	bind:this={cardElement}
 	class="group flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-[#c3c8c1] bg-white transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_24px_54px_rgba(27,28,26,0.08)] hover:border-[#1b3022]/40"
 	in:fly={{ y: 10, duration: 180 }}
 	out:fade={{ duration: 120 }}
-	onmouseenter={() => (isHovered = true)}
-	onmouseleave={() => (isHovered = false)}
 >
 	<div class="flex flex-1 flex-col">
-		<!-- Full-width Image Area with Carousel & Overlapped Badges -->
+		<!-- Static Full-width Cover Image Area with Overlapped Badges -->
 		<div
 			class="relative aspect-4/3 w-full overflow-hidden bg-[#f5f3f0] cursor-pointer select-none"
 			role="button"
@@ -169,8 +78,6 @@
 					onOpenQuickView?.(product);
 				}
 			}}
-			ontouchstart={handleTouchStart}
-			ontouchend={handleTouchEnd}
 		>
 			<!-- Top Left: Action Discount Badge -->
 			{#if discountPercent}
@@ -203,74 +110,78 @@
 				{/if}
 			</div>
 
-			<!-- Carousel Slides -->
-			{#if slides.length > 0}
-				{@const activeSlide = slides[currentSlide]}
-
-				{#if activeSlide.type === 'split'}
-					<!-- Split 2-in-1 Dual Face Display (50% left / 50% right) -->
-					<div class="relative h-full w-full flex overflow-hidden">
-						<!-- Left Side: Lice A (3D Wood) -->
-						<div class="relative w-1/2 h-full overflow-hidden border-r border-white/60">
-							<img
-								src={activeSlide.leftUrl}
-								alt={`${product.name} - Lice A`}
-								class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-								loading="lazy"
-								decoding="async"
-							/>
-							<div
-								class="absolute inset-x-0 bottom-8 bg-linear-to-t from-black/80 via-black/30 to-transparent p-1.5 text-center"
-							>
-								<span
-									class="inline-flex items-center rounded-full bg-emerald-800/90 px-1.5 py-0.5 text-[9px] font-black text-white shadow-xs"
-								>
-									🌲 3D Godovi
-								</span>
-							</div>
-						</div>
-
-						<!-- Right Side: Lice B (Grooved Lines) -->
-						<div class="relative w-1/2 h-full overflow-hidden">
-							<img
-								src={activeSlide.rightUrl}
-								alt={`${product.name} - Lice B`}
-								class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-								loading="lazy"
-								decoding="async"
-							/>
-							<div
-								class="absolute inset-x-0 bottom-8 bg-linear-to-t from-black/80 via-black/30 to-transparent p-1.5 text-center"
-							>
-								<span
-									class="inline-flex items-center rounded-full bg-[#1b3022]/90 px-1.5 py-0.5 text-[9px] font-black text-white shadow-xs"
-								>
-									➖ Ripne
-								</span>
-							</div>
-						</div>
-
-						<!-- Center Split Pill -->
+			<!-- Static Primary Cover -->
+			{#if product.hasDualSide}
+				<!-- Split 2-in-1 Dual Face Display (50% left / 50% right) -->
+				<div class="relative h-full w-full flex overflow-hidden">
+					<!-- Left Side: Lice A (3D Wood) -->
+					<div class="relative w-1/2 h-full overflow-hidden border-r border-white/60">
+						<img
+							src={optimizeImageUrl(splitLeftImage, 640, 75)}
+							alt={`${product.name} - Lice A`}
+							class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+							width="320"
+							height="480"
+							loading={eager ? 'eager' : 'lazy'}
+							decoding="async"
+							onerror={(e) => handleOptimizedImageError(e, splitLeftImage)}
+						/>
 						<div
-							class="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10"
+							class="absolute inset-x-0 bottom-2 bg-linear-to-t from-black/80 via-black/30 to-transparent p-1.5 text-center"
 						>
 							<span
-								class="rounded-full bg-[#1b3022]/90 px-2 py-0.5 text-[9px] font-black uppercase text-white shadow-md backdrop-blur-xs border border-white/30"
+								class="inline-flex items-center rounded-full bg-emerald-800/90 px-1.5 py-0.5 text-[9px] font-black text-white shadow-xs"
 							>
-								2-u-1
+								🌲 3D Godovi
 							</span>
 						</div>
 					</div>
-				{:else}
-					<!-- Standard Slide Image -->
-					<img
-						src={activeSlide.url}
-						alt={product.name}
-						class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-						loading="lazy"
-						decoding="async"
-					/>
-				{/if}
+
+					<!-- Right Side: Lice B (Grooved Lines) -->
+					<div class="relative w-1/2 h-full overflow-hidden">
+						<img
+							src={optimizeImageUrl(splitRightImage, 640, 75)}
+							alt={`${product.name} - Lice B`}
+							class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+							width="320"
+							height="480"
+							loading={eager ? 'eager' : 'lazy'}
+							decoding="async"
+							onerror={(e) => handleOptimizedImageError(e, splitRightImage)}
+						/>
+						<div
+							class="absolute inset-x-0 bottom-2 bg-linear-to-t from-black/80 via-black/30 to-transparent p-1.5 text-center"
+						>
+							<span
+								class="inline-flex items-center rounded-full bg-[#1b3022]/90 px-1.5 py-0.5 text-[9px] font-black text-white shadow-xs"
+							>
+								➖ Ripne
+							</span>
+						</div>
+					</div>
+
+					<!-- Center Split Pill -->
+					<div
+						class="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10"
+					>
+						<span
+							class="rounded-full bg-[#1b3022]/90 px-2 py-0.5 text-[9px] font-black uppercase text-white shadow-md backdrop-blur-xs border border-white/30"
+						>
+							2-u-1
+						</span>
+					</div>
+				</div>
+			{:else if primaryImage}
+				<img
+					src={optimizeImageUrl(primaryImage, 640, 75)}
+					alt={product.name}
+					class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+					width="640"
+					height="480"
+					loading={eager ? 'eager' : 'lazy'}
+					decoding="async"
+					onerror={(e) => handleOptimizedImageError(e, primaryImage)}
+				/>
 			{:else}
 				<div class="flex h-full w-full items-center justify-center p-3">
 					<div class={`material-art w-full ${product.art}`} aria-hidden="true"></div>
@@ -288,48 +199,14 @@
 					<span>Uvećaj / Detalji</span>
 				</span>
 			</div>
-
-			<!-- Prev / Next navigation arrows -->
-			{#if slides.length > 1}
-				<button
-					type="button"
-					onclick={prevSlide}
-					class="absolute left-2 top-1/2 -translate-y-1/2 z-20 grid size-8 place-items-center rounded-full bg-white/85 text-[#1b1c1a] shadow-md backdrop-blur-xs opacity-0 transition group-hover:opacity-100 hover:bg-white active:scale-95 cursor-pointer"
-					aria-label="Prethodna slika"
-				>
-					<ChevronLeft class="size-4" />
-				</button>
-				<button
-					type="button"
-					onclick={nextSlide}
-					class="absolute right-2 top-1/2 -translate-y-1/2 z-20 grid size-8 place-items-center rounded-full bg-white/85 text-[#1b1c1a] shadow-md backdrop-blur-xs opacity-0 transition group-hover:opacity-100 hover:bg-white active:scale-95 cursor-pointer"
-					aria-label="Sljedeća slika"
-				>
-					<ChevronRight class="size-4" />
-				</button>
-			{/if}
-
-			<!-- Carousel bottom dot indicators -->
-			{#if slides.length > 1}
-				<div class="absolute bottom-2.5 left-3 z-20 flex items-center gap-1.5">
-					{#each slides as slide, idx (slide.type === 'split' ? 'split' : `${slide.url}-${idx}`)}
-						<button
-							type="button"
-							onclick={(e) => goToSlide(idx, e)}
-							class={`h-1.5 rounded-full transition-all cursor-pointer ${
-								currentSlide === idx ? 'w-4 bg-white' : 'w-1.5 bg-white/50'
-							}`}
-							aria-label={`Prikaži sliku ${idx + 1}`}
-						></button>
-					{/each}
-				</div>
-			{/if}
 		</div>
 
 		<!-- Card Content -->
 		<div class="flex flex-1 flex-col justify-between p-4 sm:p-5 pb-2">
 			<div>
-				<h2 class="text-lg font-semibold leading-snug text-[#1b1c1a] group-hover:text-[#061b0e] line-clamp-2 min-h-13">
+				<h2
+					class="text-lg font-semibold leading-snug text-[#1b1c1a] group-hover:text-[#061b0e] line-clamp-2 min-h-13"
+				>
 					{product.name}
 				</h2>
 				<p class="mt-2 min-h-11 text-xs leading-5 text-[#434843] line-clamp-2">

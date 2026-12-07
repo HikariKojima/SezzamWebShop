@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { handleOptimizedImageError, optimizeImageUrl, sanitizeImageUrl } from '$lib/images';
 	import type { SiteSettings } from '$lib/types/settings';
 
 	let { settings }: { settings?: SiteSettings } = $props();
@@ -13,7 +14,7 @@
 			'Specijalizovani za WPC kompozitni decking za terase, balkone i bazene, moderne SPC i LVT podne obloge, te dekorativne zidne obloge. Dugotrajnost, UV i vlagootpornost bez potrebe za lakiranjem.'
 	);
 	let phone = $derived(settings?.contactPhone || '+38761069798');
-	let heroImage = $derived(settings?.heroImageUrl || null);
+	let heroImage = $derived(sanitizeImageUrl(settings?.heroImageUrl));
 </script>
 
 <section class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-12 lg:py-12">
@@ -51,12 +52,15 @@
 		>
 			{#if heroImage}
 				<img
-					src={heroImage}
+					src={optimizeImageUrl(heroImage, 1080, 78)}
+					srcset={`${optimizeImageUrl(heroImage, 640, 78)} 640w, ${optimizeImageUrl(heroImage, 828, 78)} 828w, ${optimizeImageUrl(heroImage, 1080, 78)} 1080w`}
+					sizes="(max-width: 1024px) 100vw, 52vw"
 					alt="Sezzam WPC Decking"
 					class="h-full w-full object-cover transition-transform duration-700 hover:scale-105"
 					fetchpriority="high"
 					decoding="async"
 					loading="eager"
+					onerror={(e) => handleOptimizedImageError(e, heroImage)}
 				/>
 			{:else}
 				<div class="material-stack" aria-hidden="true">

@@ -13,6 +13,7 @@
 		Phone,
 		Mail
 	} from '@lucide/svelte';
+	import { compressImage } from '$lib/imageCompressor';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -20,29 +21,59 @@
 	let heroPreview = $state<string | null>(null);
 	let spotlightPreview = $state<string | null>(null);
 	let isSaving = $state(false);
+	let isCompressingBanner = $state(false);
 
 	$effect(() => {
 		heroPreview = data.settings.heroImageUrl ?? null;
 		spotlightPreview = data.settings.spotlightImageUrl ?? null;
 	});
 
-	function handleHeroFile(event: Event) {
-		const target = event.target as HTMLInputElement;
-		if (target.files && target.files[0]) {
-			if (heroPreview && heroPreview.startsWith('blob:')) {
-				URL.revokeObjectURL(heroPreview);
+	async function compressFileInput(target: HTMLInputElement): Promise<File | null> {
+		const rawFile = target.files?.[0];
+		if (!rawFile) return null;
+
+		isCompressingBanner = true;
+		try {
+			const compressed = await compressImage(rawFile, {
+				maxDimension: 1400,
+				quality: 0.8,
+				maxFileSizeBytes: 320 * 1024
+			});
+			try {
+				const dt = new DataTransfer();
+				dt.items.add(compressed);
+				target.files = dt.files;
+			} catch {
+				// Fallback to original file input if DataTransfer is unavailable
 			}
-			heroPreview = URL.createObjectURL(target.files[0]);
+			return compressed;
+		} catch (err) {
+			console.error('Greška pri optimizaciji baner slike:', err);
+			return rawFile;
+		} finally {
+			isCompressingBanner = false;
 		}
 	}
 
-	function handleSpotlightFile(event: Event) {
+	async function handleHeroFile(event: Event) {
 		const target = event.target as HTMLInputElement;
-		if (target.files && target.files[0]) {
+		const file = await compressFileInput(target);
+		if (file) {
+			if (heroPreview && heroPreview.startsWith('blob:')) {
+				URL.revokeObjectURL(heroPreview);
+			}
+			heroPreview = URL.createObjectURL(file);
+		}
+	}
+
+	async function handleSpotlightFile(event: Event) {
+		const target = event.target as HTMLInputElement;
+		const file = await compressFileInput(target);
+		if (file) {
 			if (spotlightPreview && spotlightPreview.startsWith('blob:')) {
 				URL.revokeObjectURL(spotlightPreview);
 			}
-			spotlightPreview = URL.createObjectURL(target.files[0]);
+			spotlightPreview = URL.createObjectURL(file);
 		}
 	}
 </script>
@@ -368,10 +399,13 @@
 		</div>
 		<button
 			type="submit"
-			disabled={isSaving}
+			disabled={isSaving || isCompressingBanner}
 			class="w-full sm:w-auto inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#1b3022] px-8 text-sm font-bold text-white shadow-md transition hover:bg-[#061b0e] active:scale-98 cursor-pointer disabled:opacity-60"
 		>
-			{#if isSaving}
+			{#if isCompressingBanner}
+				<Loader2 class="size-4 animate-spin" />
+				<span>Optimizujem sliku...</span>
+			{:else if isSaving}
 				<Loader2 class="size-4 animate-spin" />
 				<span>Snimam izmjene...</span>
 			{:else}

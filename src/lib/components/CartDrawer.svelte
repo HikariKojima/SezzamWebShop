@@ -3,6 +3,7 @@
 	import { Banknote, Building2, CheckCircle2, Package } from '@lucide/svelte';
 
 	import * as Sheet from '$lib/components/ui/sheet/index.js';
+	import { handleOptimizedImageError, optimizeImageUrl } from '$lib/images';
 	import type { CartItem } from '$lib/types/cart';
 	import type { Product } from '$lib/types/product';
 
@@ -161,9 +162,12 @@
 									<div class="flex items-center gap-3 min-w-0">
 										{#if item.product.imageUrl}
 											<img
-												src={item.product.imageUrl}
+												src={optimizeImageUrl(item.product.imageUrl, 320, 72)}
 												alt={item.product.name}
 												class="size-12 rounded-lg border border-[#e3e2e0] object-cover shrink-0"
+												loading="lazy"
+												decoding="async"
+												onerror={(e) => handleOptimizedImageError(e, item.product.imageUrl)}
 											/>
 										{:else}
 											<div

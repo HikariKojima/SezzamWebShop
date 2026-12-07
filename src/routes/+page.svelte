@@ -302,9 +302,11 @@
 						name: prod.name,
 						description: prod.description,
 						image: prod.imageUrl
-							? prod.imageUrl.startsWith('http')
+							? prod.imageUrl.startsWith('http://') || prod.imageUrl.startsWith('https://')
 								? prod.imageUrl
-								: `${siteUrl}${prod.imageUrl}`
+								: prod.imageUrl.startsWith('/')
+									? `${siteUrl}${prod.imageUrl}`
+									: undefined
 							: undefined,
 						offers: {
 							'@type': 'Offer',
@@ -377,10 +379,11 @@
 
 		{#if sortedProducts.length > 0}
 			<div class="mt-10 grid gap-6 sm:grid-cols-2 xl:grid-cols-4 items-stretch">
-				{#each sortedProducts as product (product.id)}
+				{#each sortedProducts as product, index (product.id)}
 					<div id={`product-${product.id}`} class="h-full flex flex-col" animate:flip={{ duration: 220 }}>
 						<ProductCard
 							{product}
+							eager={index < 4}
 							quantity={getQuantity(product.id)}
 							onAdd={() => addToCart(product.id)}
 							onIncrease={() => increaseQuantity(product.id)}
