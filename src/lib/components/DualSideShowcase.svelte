@@ -19,9 +19,13 @@
 		settings?.spotlightSubtitle ||
 			'Jedna daska, dva estetska rješenja. Prilikom postavljanja slobodno birate koje lice okrećete prema gore, ili ih kombinujete za unikatne bordure i prelaze.'
 	);
-	let terraceImage = $derived(
-		sanitizeImageUrl(settings?.spotlightImageUrl) || '/images/showcase/wpc-dual-terrace.jpg'
-	);
+	let terraceImage = $derived.by(() => {
+		const configured = sanitizeImageUrl(settings?.spotlightImageUrl);
+		if (!configured || configured === '/images/showcase/wpc-dual-terrace.jpg') {
+			return '/images/showcase/wpc-dual-terrace-hd.jpg';
+		}
+		return configured;
+	});
 </script>
 
 <section class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-12 lg:py-10">

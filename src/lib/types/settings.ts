@@ -19,7 +19,7 @@ export const defaultSiteSettings: SiteSettings = {
 	heroImageUrl: null,
 	spotlightQuote:
 		'Dva lica savršenstva: Izaberite moderne linije za minimalistički izgled ili duboku 3D teksturu koja vjerno prenosi toplinu i ljepotu prirodnog drveta.',
-	spotlightImageUrl: '/images/showcase/wpc-dual-terrace.jpg',
+	spotlightImageUrl: '/images/showcase/wpc-dual-terrace-hd.jpg',
 	spotlightTitle: 'Dvostrani dizajn – Prilagodite terasu svom stilu',
 	spotlightSubtitle:
 		'Jedna daska, dva estetska rješenja. Prilikom postavljanja slobodno birate koje lice okrećete prema gore, ili ih kombinujete za unikatne bordure i prelaze.',
